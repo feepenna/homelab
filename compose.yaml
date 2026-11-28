@@ -1,0 +1,52 @@
+# Deploy stack for a self-hosted web app — zero inbound ports.
+#
+# Flow:
+#   GitHub Actions builds the image and pushes it to GHCR.
+#   Watchtower polls GHCR and restarts the app when a new image appears.
+#   cloudflared exposes the app through a Cloudflare Tunnel, so the host
+#   needs no open ports, no port forwarding and no public IP.
+#
+# Usage on the server:
+#   1. cp .env.example .env   &&   edit .env
+#   2. docker login ghcr.io   (as the user that runs compose, for private images)
+#   3. docker compose up -d
+#
+# Secrets live in .env (see .env.example) — .env is git-ignored. Never commit it.
+
+services:
+  web:
+    image: ${IMAGE:?Set IMAGE in .env, e.g. ghcr.io/you/your-app:latest}
+    container_name: web
+    restart: unless-stopped
+    # Bound to loopback only — the sole public path is the tunnel below.
+    ports:
+      - "127.0.0.1:3000:3000"
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  watchtower:
+    image: nickfedor/watchtower:1.23.2
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Reuses the host's `docker login ghcr.io` credentials (read-only) so
+      # Watchtower can pull a private image. Run the login as the same user
+      # that runs compose.
+      - ${HOME}/.docker/config.json:/config.json:ro
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"   # only touch containers with the label above
+      WATCHTOWER_POLL_INTERVAL: "300"   # check for a new image every 5 minutes
+      WATCHTOWER_CLEANUP: "true"        # remove old images after updating
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+    depends_on:
+      - web
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
