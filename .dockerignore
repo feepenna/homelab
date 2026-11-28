@@ -1,0 +1,14 @@
+# Goes in the application repository, next to the Dockerfile.
+# Keeps build context small and secrets out of the image.
+node_modules
+.next
+.git
+.gitignore
+.github
+.dockerignore
+Dockerfile
+compose.yaml
+README.md
+LICENSE
+npm-debug.log*
+.env*

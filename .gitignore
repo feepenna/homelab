@@ -1,0 +1,10 @@
+# Secrets — never commit real values. Only .env.example is tracked.
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.directory
+*.kate-swp
+*~
